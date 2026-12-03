@@ -424,3 +424,18 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+# QuizRank private and local data
+.env.*
+!.env.example
+admin.html
+*Admin*.html
+*Admin*.zip
+*Private*.zip
+private/
+local-model.json
+*.sqlite
+*.sqlite3
+*.db
+*.gguf
+.venv/
