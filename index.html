@@ -1724,6 +1724,10 @@ main[data-route="/zen"] .zw-wave svg{width:112%;height:100%;left:-6%;bottom:-3%}
 .ql-landing .ql-footer a:hover,.ql-landing .ql-step-link,.ql-landing .qr-section-head a{color:#D9C7A3}
 .ql-landing .ql-toplinks>a:not(.ql-btn){color:#D9C7A3}.ql-landing .ql-toplinks>a:not(.ql-btn):hover{color:#B08D57}
 </style>
+<style id="qr-zen-model-controls">
+#zw-model,#zw-refresh-models{color:inherit;background:#342048;border:1px solid #896bb1;border-radius:8px;padding:5px 8px;max-width:100%}
+#zw-model-status{font-size:.75rem;white-space:normal}.zw-tools>.zw-model:first-child{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+</style>
 </head>
 <body>
 <a class="skip" href="#main" id="skip">Skip to content</a>
@@ -2071,10 +2075,11 @@ function mountCloud() {
       go('/login');
     }
   });
-  cloud.completeEmail().then(kind => {
+  cloud.completeEmail().then(async kind => {
+    if (kind === 'oauth') await openCloudAccount(cloud.user());
     if (kind === 'recovery') go('/reset-password');
     if (kind === 'signup') { cloudMessage = 'Email verified. Sign in to continue.'; go('/login'); }
-  }).catch(error => { cloudMessage = error.message; go('/login'); });
+  }).catch(async error => { await cloud.logout().catch(()=>{}); cloudMessage = error.message; go('/login'); });
 }
 
 const requiredArrays = Object.entries(initial()).filter(([,value])=>Array.isArray(value)).map(([name])=>name);
@@ -3165,7 +3170,7 @@ function authView(key) {
   return `<div class="auth-entry"><div class="auth-frame"><aside class="auth-brand-panel"><a class="auth-wordmark" href="#/"><span class="auth-q">Q</span> QuizRank</a><div class="auth-brand-copy"><p class="auth-eyebrow">ONLINE EXAMINATION &amp; QUIZ ASSESSMENT</p><h2>Make progress<br>with <em>purpose.</em></h2><p>Practice with confidence, take assessments and discover how far you have come.</p><div class="auth-benefits"><span>${icon('check',16)} Structured examinations</span><span>${icon('check',16)} Personal learning insights</span><span>${icon('check',16)} Personal study workspace</span></div></div><span class="auth-brand-foot">QUIZRANK / LEARNING, MEASURED.</span></aside><section class="auth-form-panel"><a href="#/" class="auth-back">${icon('back',15)} Back to home</a><div class="auth-form-inner">${'<div class="auth-mode" aria-label="Authentication"><a href="#/login">Login</a><a href="#/register">Sign up</a></div>'}
     <h1>${title}</h1><p class="auth-description">${recovery?'Open the reset email and paste its link into this QuizRank tab.':signup?'Open the confirmation email and paste its link into this QuizRank tab.':'Use your verified QuizRank account.'}</p>
     ${cloudMessage?'<p role="status" class="auth-demo-note">'+h(cloudMessage)+'</p>':''}
-    ${controls}<div class="auth-bottom"><a href="#/forgot-password">Forgot password?</a> ·
+    ${controls}${!signup&&!recovery&&!reset?'<div class="row">'+button('Continue with Google','oauth-login','google','ghost')+button('Continue with GitHub','oauth-login','github','ghost')+'</div>':''}<div class="auth-bottom"><a href="#/forgot-password">Forgot password?</a> ·
     ${button('Continue offline','offline-practice','','ghost')}</div></div></section></div></div>`;
 }
 function onboardingView() {
@@ -3585,16 +3590,48 @@ function zenWorkspaceView(){
 <g class="zw-wave-layer"><path fill="url(#zw-wave-a)" d="M-100 630C-20 480 10 425 140 400S305 235 480 278 650 214 810 280 930 390 1080 370 1220 480 1300 550V780H-100Z"/></g>
 <g class="zw-wave-layer"><path fill="url(#zw-wave-b)" d="M-100 690C35 575 5 475 160 458S315 310 500 345 650 265 805 336 940 435 1080 425 1200 565 1300 590V780H-100Z"/></g>
 <g class="zw-wave-layer"><path fill="url(#zw-wave-c)" d="M-100 725C50 640 65 535 190 520S345 375 520 400 650 320 800 390 930 495 1060 478 1200 570 1300 660V780H-100Z"/></g>
-<g class="zw-wave-layer"><path fill="url(#zw-wave-d)" d="M-100 760C65 705 110 605 215 585S365 455 535 465 670 390 805 460 930 555 1070 540 1190 650 1300 695V780H-100Z"/></g></svg></div><div class="zw-head"><div class="zw-brand"><span class="zw-brand-icon">${icon('spark',23)}</span><div><h1>Zen</h1><p class="zw-sub">Your local study assistant${preferredModels.length?' · Recommended: '+h(preferredModels.map(m=>m.model_name).join(', ')):''}</p></div></div><button type="button" class="zw-new" id="zw-new">＋ New chat</button></div><div class="zw-thread" id="zw-thread" role="log" aria-label="Conversation" aria-live="polite">${zenWorkspaceThread(z)}</div><div class="zw-status" id="zw-status" role="status"></div><form class="zw-composer" id="zw-composer"><textarea id="zw-input" rows="1" maxlength="1200" aria-label="Ask Zen a question" placeholder="Ask Zen anything…">${h(z.draft)}</textarea><div class="zw-tools"><span class="zw-model">${icon('spark',14)} Local model · Local</span><span id="zw-count" class="zw-count"></span><button id="zw-send" class="zw-send" type="submit" title="Send message" aria-label="Send message"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button></div></form><p class="zw-foot">Enter to send · Shift + Enter for a new line · AI can make mistakes. Each question is processed independently.</p></section>`;
+<g class="zw-wave-layer"><path fill="url(#zw-wave-d)" d="M-100 760C65 705 110 605 215 585S365 455 535 465 670 390 805 460 930 555 1070 540 1190 650 1300 695V780H-100Z"/></g></svg></div><div class="zw-head"><div class="zw-brand"><span class="zw-brand-icon">${icon('spark',23)}</span><div><h1>Zen</h1><p class="zw-sub">Your local study assistant${preferredModels.length?' · Recommended: '+h(preferredModels.map(m=>m.model_name).join(', ')):''}</p></div></div><button type="button" class="zw-new" id="zw-new">＋ New chat</button></div><div class="zw-thread" id="zw-thread" role="log" aria-label="Conversation" aria-live="polite">${zenWorkspaceThread(z)}</div><div class="zw-status" id="zw-status" role="status"></div><form class="zw-composer" id="zw-composer"><textarea id="zw-input" rows="1" maxlength="1200" aria-label="Ask Zen a question" placeholder="Ask Zen anything…">${h(z.draft)}</textarea><div class="zw-tools"><span class="zw-model"><label>Model <select id="zw-model" disabled aria-label="Installed Zen model"></select></label><button type="button" id="zw-refresh-models">Refresh models</button><span id="zw-model-status" role="status"></span></span><span class="zw-model" hidden>${icon('spark',14)} Local model · Local</span><span id="zw-count" class="zw-count"></span><button id="zw-send" class="zw-send" type="submit" title="Send message" aria-label="Send message"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button></div></form><p class="zw-foot">Enter to send · Shift + Enter for a new line · AI can make mistakes. Each question is processed independently.</p></section>`;
+}
+const zenModelPreference='quizrank.zen.local-model';
+let zenLocalSelection='';
+try{zenLocalSelection=localStorage.getItem(zenModelPreference)||'';}catch{}
+const currentZenToken=()=>document.querySelector('meta[name="quizrank-local-token"]')?.content||'';
+async function loadZenStatus(){
+  const select=main.querySelector('#zw-model'),status=main.querySelector('#zw-model-status');
+  if(!select||!status)return;
+  select.disabled=true;
+  status.textContent='Checking local Ollama…';
+  if(!zenWorkspaceAvailable()){status.textContent='Open the QuizRank launcher to use Zen.';return;}
+  try{
+    const response=await fetch('/api/zen/status',{headers:{'X-QuizRank-Token':currentZenToken()},cache:'no-store'});
+    const data=await response.json();
+    if(!response.ok)throw Error(data.error||'Ollama is unavailable.');
+    if(!select.isConnected)return;
+    select.replaceChildren();
+    for(const model of data.models){
+      const recommended=preferredModels.some(entry=>entry.model_name===model);
+      select.add(new Option(model+(recommended?' (recommended)':''),model));
+    }
+    if(!data.models.length){status.textContent='Ollama connected · no local models installed.';return;}
+    if(data.models.includes(zenLocalSelection))select.value=zenLocalSelection;
+    else if(data.models.includes(data.default_model))select.value=data.default_model;
+    zenLocalSelection=select.value;
+    select.disabled=false;
+    status.textContent='Ollama connected · '+data.models.length+' installed model(s).';
+  }catch(error){if(status.isConnected)status.textContent=error.message;}
 }
 async function zenWorkspaceRequest(message){
  if(!zenWorkspaceAvailable())throw Error('Open Start-QuizRank.cmd to connect to Zen. Run Ollama setup once if the model is not installed.');
  const token=document.querySelector('meta[name="quizrank-local-token"]').content;
- const response=await fetch('/api/zen',{method:'POST',headers:{'Content-Type':'application/json','X-QuizRank-Token':token},body:JSON.stringify({message,context:null})});
+ const response=await fetch('/api/zen',{method:'POST',headers:{'Content-Type':'application/json','X-QuizRank-Token':token},body:JSON.stringify({message,context:null,model:zenLocalSelection||undefined})});
  const result=await response.json();if(!response.ok)throw Error(result.error||'Zen is unavailable.');if(typeof result.reply!=='string'||!result.reply.trim())throw Error('Zen returned an empty response.');return result.reply;
 }
 function mountZenWorkspace(){
  const form=main.querySelector('#zw-composer');if(!form)return;
+ const model=main.querySelector('#zw-model');
+ model.addEventListener('change',()=>{zenLocalSelection=model.value;try{localStorage.setItem(zenModelPreference,model.value);}catch{}});
+ main.querySelector('#zw-refresh-models').addEventListener('click',loadZenStatus);
+ loadZenStatus();
  const z=zenWorkspaceState(),field=form.querySelector('#zw-input'),send=form.querySelector('#zw-send'),thread=main.querySelector('#zw-thread'),status=main.querySelector('#zw-status');
  const refresh=()=>{if(!form.isConnected)return;field.style.height='auto';field.style.height=Math.min(160,Math.max(46,field.scrollHeight))+'px';form.querySelector('#zw-count').textContent=field.value.length+' / 1200';send.disabled=z.busy||!field.value.trim();send.setAttribute('aria-busy',String(z.busy));status.dataset.kind=z.busy?'busy':z.kind;status.textContent=z.busy?'Zen is thinking locally…':z.status||(zenWorkspaceAvailable()?'Local launcher connected · model availability checked on send':'Open Start-QuizRank.cmd to use the local model.');};
  const paint=()=>{if(!form.isConnected)return;thread.innerHTML=zenWorkspaceThread(z);thread.scrollTop=thread.scrollHeight;refresh();};
@@ -3790,6 +3827,7 @@ function moveOrdered(key,index,offset) {
 Object.assign(acts,{
   'auth-logout':async()=>{if(dialog.open)dialog.close();try{await cloud?.logout();}catch(error){cloudMessage=error.message;}roleSwitch('visitor',state.institution);go('/login');},
   'offline-practice':async()=>{try{await cloud?.logout();}catch{}cloudMessage='';roleSwitch('student','grove',accountIds.student);go('/practice-studio');},
+  'oauth-login':async provider=>{try{if(!cloud)throw Error('Open QuizRank through its launcher.');await cloud.loginWithProvider(provider);}catch(error){cloudMessage=error.message;render();}},
   'phase3-sync':async()=>{await syncOfficialData();render();},
   'official-start':startOfficialExam,
   'cloud-records':async()=>{if(!cloudUser)return;try{await loadCloudRecords(cloudUser);render();}catch(error){toast(error.message);}},

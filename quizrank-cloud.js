@@ -4,7 +4,7 @@ const quizRankCloud = (() => {
   const endpoint = 'https://vgdueglmjnipvuuosqlf.supabase.co';
   const publishableKey = 'sb_publishable_mHoNjKwJwnENshikwiwa9w_1-IMa1vv';
   const localOrigin = 'http://127.0.0.1:17384';
-  const validOrigin = location.origin === localOrigin || location.protocol === 'https:';
+  const validOrigin = location.origin === localOrigin;
   const callbackPath = location.pathname === '/admin.html' ? '/admin.html' : location.pathname.replace(/index\.html$/, '');
   const pendingKey = 'quizrank.auth.pkce.' + callbackPath;
   const authRoot = '/auth/v1';
@@ -62,7 +62,12 @@ const quizRankCloud = (() => {
         !response.user.email_confirmed_at || !Number.isFinite(response.expires_in)) {
       throw new Error('Verify your email before signing in.');
     }
-    session = {...response, expiresAt: Date.now() + response.expires_in * 1000};
+    session = {
+      access_token: response.access_token,
+      refresh_token: response.refresh_token,
+      user: response.user,
+      expiresAt: Date.now() + response.expires_in * 1000
+    };
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(() => refresh().catch(() => {}), Math.max(1000, response.expires_in * 1000 - 45000));
     changed();
@@ -118,13 +123,31 @@ const quizRankCloud = (() => {
   }
 
   const base64url = bytes => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
-  async function emailAction(kind, email, password, name) {
+  async function prepareChallenge(kind) {
     if (!validOrigin || !crypto.subtle) throw new Error('Open QuizRank through its launcher to use email links.');
     const verifier = base64url(crypto.getRandomValues(new Uint8Array(48)));
     const challenge = base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
     sessionStorage.setItem(pendingKey, JSON.stringify({kind, verifier, deadline: Date.now() + 3600000}));
     const callback = new URL(callbackPath, location.origin);
     callback.searchParams.set('qr_auth', kind);
+    return {callback, challenge};
+  }
+
+  async function loginWithProvider(provider) {
+    if (!['google','github'].includes(provider)) throw new Error('Choose Google or GitHub.');
+    const settings = await request(authRoot + '/settings');
+    if (settings?.external?.[provider] !== true) {
+      throw new Error((provider === 'google' ? 'Google' : 'GitHub') + ' sign-in is awaiting project setup. Email sign-in is available.');
+    }
+    const {callback, challenge} = await prepareChallenge('oauth');
+    const params = new URLSearchParams({
+      provider, redirect_to: callback.toString(), code_challenge: challenge, code_challenge_method: 's256'
+    });
+    location.assign(endpoint + authRoot + '/authorize?' + params);
+  }
+
+  async function emailAction(kind, email, password, name) {
+    const {callback, challenge} = await prepareChallenge(kind);
     const route = kind === 'signup' ? '/signup' : '/recover';
     const body = {email, code_challenge: challenge, code_challenge_method: 's256'};
     if (kind === 'signup') Object.assign(body, {password, data: {display_name: name}});
@@ -144,7 +167,7 @@ const quizRankCloud = (() => {
     for (const param of ['qr_auth','code','error','error_code','error_description']) url.searchParams.delete(param);
     url.hash = '';
     history.replaceState(null, '', url.pathname + url.search);
-    if (authError || !code || !['signup','recovery'].includes(kind)) {
+    if (authError || !code || !['signup','recovery','oauth'].includes(kind)) {
       throw new Error('This email link is invalid or expired. Request a new link.');
     }
     const pending = JSON.parse(sessionStorage.getItem(pendingKey) || 'null');
@@ -162,7 +185,7 @@ const quizRankCloud = (() => {
       await request(authRoot + '/logout?scope=local', {method: 'POST', token: result.access_token});
       return kind;
     }
-    recovering = true;
+    recovering = kind === 'recovery';
     save(result);
     return kind;
   }
@@ -176,7 +199,7 @@ const quizRankCloud = (() => {
   }
 
   return Object.freeze({
-    login, logout, completeEmail, accessToken,
+    login, loginWithProvider, logout, completeEmail, accessToken,
     register: (email, password, name) => emailAction('signup', email, password, name),
     recover: email => emailAction('recovery', email),
     async reset(password) {

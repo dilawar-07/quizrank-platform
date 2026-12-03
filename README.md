@@ -1,29 +1,19 @@
-# QuizRank V5.0 — Student Edition
+# QuizRank V6.0 Student Edition
 
-Online Examination and Quiz Assessment Platform with practice quizzes, performance analytics, coding demos and Zen local AI tutor.
+QuizRank is a localhost learning and exam application with offline practice and an optional local Ollama tutor. This development branch prepares the V6.0 Windows candidate. The published V5.0 release is still available.
 
-## Run on Windows
+## Install on Windows
 
-1. Download this repository with **Code → Download ZIP** and extract it.
-2. Install Python 3.10+ from https://www.python.org/downloads/windows/.
-3. Double-click Start-QuizRank.cmd (or run `py -3 launcher.py` from the project folder).
-4. The local server opens http://127.0.0.1:17384/ in your browser. Keep the launcher open.
-5. For Zen, install Ollama from https://ollama.com/download/windows and run `ollama pull qwen3:0.6b` once. Keep Ollama running.
+Download the student ZIP from [GitHub Releases](https://github.com/dilawar-07/quizrank-platform/releases) after the V6.0 release is approved. Extract the entire ZIP and double-click `QuizRank.exe`. Keep the launcher window open. The app opens at `http://127.0.0.1:17384/`. See [the Windows guide](README-Windows.txt) for file layout, unsigned-build details and troubleshooting. The Go EXE needs no Python.
 
-For a frontend-only preview, open index.html directly. Local AI requires the launcher and installed model. Model files and third-party installers are not bundled. Hardware requirements vary.
+Use **Continue offline** for local practice. Online accounts and official exams use Supabase. GitHub and Google require the operator to enable their OAuth providers. See [authentication](AUTHENTICATION.md) and [synchronization](SYNCHRONIZATION.md).
 
-## Development status
+## Use Zen
 
-This is a local **demo**, not a production examination service. Accounts, sample questions and scores are browser-local and are not secure official records. Do not enter real student records or real passwords. Supabase authentication, centralized exam scoring and data synchronization are planned, not yet connected. The private admin app and credentials are not distributed in this repository. The public launcher only serves the student page and local Zen API. Its revised student-only version still requires testing, including actual Windows execution and inference.
+Install [Ollama for Windows](https://ollama.com/download/windows), start it, and explicitly install a compatible local model such as `ollama pull qwen3:0.6b`. Open Zen, refresh the available models and select an installed model. The launcher keeps inference on the device. Local hardware and the model determine the time and memory required.
 
-Keep Windows security enabled. No unsigned custom EXE is included. Do not expose the local Python server to the network.
+## Development
 
-## Source
+Use the Go version pinned in `.go-version`. Run `go test launcher.go launcher_test.go` and build with `go build -trimpath -o QuizRank.exe launcher.go`. The manual GitHub Actions workflow builds a verification artifact. It does not publish a GitHub Release.
 
-- index.html — QuizRank student frontend
-- launcher.py — student-only loopback server and Ollama proxy
-- Start-QuizRank.cmd — Windows launcher
-
-## Windows executable
-
-Download the Windows student ZIP from the repository's Releases tab when the build is published. The source ZIP does not contain the EXE. Extract the entire release ZIP and open QuizRank.exe. The Windows build is unsigned and unverified on Windows; the Python launcher remains available. The Go source is launcher.go.
+The student distribution contains the EXE, student HTML, shared Auth client and installation guide. The private admin app is distributed separately.

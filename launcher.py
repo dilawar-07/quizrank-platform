@@ -3,7 +3,7 @@ import hmac, json, os, secrets, sys, threading, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHandler
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 
 ROOT = Path(__file__).resolve().parent
 HOST = '127.0.0.1:17384'
@@ -60,6 +60,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403, error='Invalid host.')
         if self.path.split('?', 1)[0] == '/quizrank-cloud.js':
             return self.send_bytes(200, (ROOT/'quizrank-cloud.js').read_bytes(), 'text/javascript; charset=utf-8')
+        if self.path == '/api/zen/status':
+            if not hmac.compare_digest(self.headers.get('X-QuizRank-Token', ''), TOKEN):
+                return self.reply(403, error='Local request authorization failed.')
+            try:
+                return self.reply(200, models=sorted(local_models()), default_model=MODEL)
+            except (OSError, ValueError, URLError):
+                return self.reply(503, error='Ollama is not connected. Start it locally and refresh.')
         if self.path.split('?', 1)[0] in ('/', '/index.html'):
             return self.send_bytes(200, (ROOT/'index.html').read_bytes().replace(
                 b'__QR_LOCAL_TOKEN__', TOKEN.encode()), 'text/html; charset=utf-8')
@@ -94,8 +101,9 @@ class Handler(BaseHTTPRequestHandler):
         if not INFERENCE.acquire(blocking=False):
             return self.reply(429, error='Zen is busy. Try again shortly.')
         try:
-            if MODEL not in local_models():
-                return self.reply(503, error='Open Ollama and install '+MODEL+', then retry.')
+            model = d.get('model') or MODEL
+            if not isinstance(model, str) or model not in local_models():
+                return self.reply(503, error='Choose an installed local model in Ollama.')
             context = d.get('context')
             if isinstance(context, dict):
                 message += '\nPractice question: '+str(context.get('prompt',''))[:2000]
@@ -107,14 +115,29 @@ class Handler(BaseHTTPRequestHandler):
             system = ('You are Zen, a computer science study tutor for students. '
                       'Explain clearly, acknowledge uncertainty, keep explanations age appropriate, '
                       'and give hints for unfinished practice. Do not claim to evaluate official examinations.')
-            payload = {'model': MODEL, 'messages': [{'role':'system','content':system},
+            payload = {'model': model, 'messages': [{'role':'system','content':system},
                        {'role':'user','content':message}], 'stream':False, 'think':False,
                        'options':{'num_predict':512,'num_ctx':2048}}
+            if model.lower().startswith('qwen3:'):
+                payload['think'] = False
             out = ollama('/api/chat', payload, timeout=180)
             answer = out.get('message', {}).get('content', '')
             if not isinstance(answer, str) or not answer.strip():
                 return self.reply(502, error='Zen returned no answer. Try a shorter question.')
             return self.reply(200, reply=answer.strip())
+        except HTTPError as error:
+            try:
+                raw = json.loads(error.read(16384))
+                detail = str(raw.get('error', '')).lower()
+            except (ValueError, AttributeError, OSError):
+                detail = ''
+            finally:
+                error.close()
+            if 'memory' in detail or 'allocat' in detail:
+                return self.reply(503, error='The model could not fit in memory. Choose a smaller installed model.')
+            if error.code in (400, 404):
+                return self.reply(503, error='This model does not support chat. Choose another local text model.')
+            return self.reply(503, error='Ollama could not respond. Verify that it is running.')
         except (OSError, ValueError, URLError):
             return self.reply(503, error='Zen is unavailable or timed out. Check Ollama and the model.')
         finally:

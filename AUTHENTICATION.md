@@ -1,7 +1,7 @@
-# QuizRank student cloud accounts
+# QuizRank accounts
 
-Run the student launcher from a folder containing `index.html` and `quizrank-cloud.js`. Sign in with a verified account to edit your central display name and view official attempts in Profile. Select **Continue offline** to use the existing practice features without an account.
+Run the student launcher at `http://127.0.0.1:17384/`. Sign in with Google, GitHub, or confirmed email and password. The project operator must enable the two OAuth providers before their buttons can complete sign-in. Use the same browser tab for any email verification or password reset link that the launcher requests.
 
-For email confirmation or recovery, paste the emailed link into the same QuizRank tab that requested it. A different tab does not have that request's one-time proof. Closing or reloading the application tab clears the signed-in session. Practice progress is kept locally, and the official record comes from QuizRank's database.
+Use **Continue offline** for local practice without a cloud session. Signed-in accounts can edit their shared display name and view official exam history. A tab reload or close clears the in-memory Auth session. Practice progress is stored locally by account, and eligible events sync after reconnecting.
 
-This branch uses the existing Supabase project and a publishable client key. The Windows release workflow requires manual dispatch. Complete the real-inbox acceptance test before publishing.
+The student app includes a Supabase publishable key. OAuth credentials belong in the project dashboard. The Windows candidate workflow does not publish releases.
