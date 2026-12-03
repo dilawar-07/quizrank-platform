@@ -1,0 +1,87 @@
+name: Build student ZIP with Ollama
+on:
+  workflow_dispatch:
+  push:
+    branches: [v6-ollama-bundle]
+    paths:
+      - '.github/workflows/windows-ollama-bundle.yml'
+      - 'OLLAMA-BUNDLE.txt'
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: .go-version
+          cache: false
+      - name: Test and build student launcher
+        shell: pwsh
+        run: |
+          go test launcher.go launcher_test.go
+          if ($LASTEXITCODE -ne 0) { throw 'Launcher tests failed' }
+          New-Item -ItemType Directory -Path package/AI -Force | Out-Null
+          $env:CGO_ENABLED = '0'
+          $env:GOOS = 'windows'
+          $env:GOARCH = 'amd64'
+          go build -trimpath -ldflags='-s -w' -o package/QuizRank.exe launcher.go
+          if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+          Copy-Item index.html,quizrank-cloud.js,OLLAMA-BUNDLE.txt -Destination package/
+          Copy-Item README-Windows.txt package/README.txt
+      - name: Fetch and verify official Ollama installer
+        shell: pwsh
+        run: |
+          $uri = 'https://github.com/ollama/ollama/releases/download/v0.40.19/OllamaSetup.exe'
+          curl.exe --fail --location --retry 2 --connect-timeout 30 --max-time 1200 --proto '=https' --proto-redir '=https' --output package/AI/OllamaSetup.exe $uri
+          if ($LASTEXITCODE -ne 0) { throw 'Official installer download failed' }
+          if ((Get-Item package/AI/OllamaSetup.exe).Length -ne 1953925384) { throw 'Unexpected installer size' }
+          $hash = (Get-FileHash package/AI/OllamaSetup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne '8b5714e2516809bd8b95d136d42846df2d98b87df514cd5508eb69b5e5f43143') { throw 'Installer SHA256 mismatch' }
+          $sig = Get-AuthenticodeSignature package/AI/OllamaSetup.exe
+          if ($sig.Status -ne 'Valid') { throw "Installer signature not valid: $($sig.Status)" }
+          Write-Host "Verified installer signer: $($sig.SignerCertificate.Subject)"
+          curl.exe --fail --location --retry 2 --proto '=https' --proto-redir '=https' --output package/AI/LICENSE.txt https://raw.githubusercontent.com/ollama/ollama/v0.40.19/LICENSE
+          if ($LASTEXITCODE -ne 0) { throw 'License download failed' }
+          $licenseHash = git hash-object package/AI/LICENSE.txt
+          if ($licenseHash -ne '8e3dc978a7ca8c53f56bbedc5b558116140fc02e') { throw 'License blob mismatch' }
+      - name: Package candidate and verify archive
+        shell: pwsh
+        run: |
+          $root = (Resolve-Path package).Path
+          $manifest = Get-ChildItem package -Recurse -File | Sort-Object FullName | ForEach-Object {
+            $relative = $_.FullName.Substring($root.Length + 1).Replace('\','/')
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $relative"
+          }
+          $manifest | Set-Content -Encoding ascii package/SHA256SUMS.txt
+          $zip = Join-Path $PWD 'QuizRank-V6.0-Windows-with-Ollama-candidate.zip'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::CreateFromDirectory($root, $zip, [System.IO.Compression.CompressionLevel]::NoCompression, $false)
+          if ((Get-Item $zip).Length -ge 2147483648) { throw 'ZIP exceeds GitHub Release asset size limit' }
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($zip)
+          try {
+            foreach ($required in @('QuizRank.exe','index.html','quizrank-cloud.js','AI/OllamaSetup.exe','AI/LICENSE.txt','SHA256SUMS.txt')) {
+              if (-not $archive.GetEntry($required)) { throw "Missing $required" }
+            }
+            foreach ($entry in $archive.Entries) {
+              if ($entry.FullName -match '(?i)admin|\.env|private') { throw 'Unexpected private file' }
+            }
+            $stream = $archive.GetEntry('AI/OllamaSetup.exe').Open()
+            try {
+              $sha = [System.Security.Cryptography.SHA256]::Create()
+              $actual = [Convert]::ToHexString($sha.ComputeHash($stream)).ToLowerInvariant()
+              if ($actual -ne '8b5714e2516809bd8b95d136d42846df2d98b87df514cd5508eb69b5e5f43143') { throw 'Archived installer hash mismatch' }
+            } finally { $stream.Dispose() }
+          } finally { $archive.Dispose() }
+          Get-FileHash $zip -Algorithm SHA256 | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QuizRank-V6.0-Windows-with-Ollama-candidate
+          path: QuizRank-V6.0-Windows-with-Ollama-candidate.zip
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
