@@ -23,3 +23,7 @@ Keep Windows security enabled. No unsigned custom EXE is included. Do not expose
 - index.html — QuizRank student frontend
 - launcher.py — student-only loopback server and Ollama proxy
 - Start-QuizRank.cmd — Windows launcher
+
+## Windows executable
+
+Download the Windows student ZIP from the repository's Releases tab when the build is published. The source ZIP does not contain the EXE. Extract the entire release ZIP and open QuizRank.exe. The Windows build is unsigned and unverified on Windows; the Python launcher remains available. The Go source is launcher.go.
