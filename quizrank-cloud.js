@@ -51,7 +51,15 @@ const quizRankCloud = (() => {
         : 'QuizRank could not complete that request.');
       error.status = response.status;
       error.code = result?.error_code ?? result?.code;
-      if (error.code === 'email_not_confirmed') error.message = 'Verify your email before signing in.';
+      const messages = {
+        email_not_confirmed: 'Verify your email before signing in.',
+        invalid_credentials: 'That email address or password is incorrect.',
+        email_address_not_authorized: 'This project can only email its Supabase team inboxes. Use Google or GitHub for other accounts.',
+        weak_password: 'Choose a stronger password and try again.',
+        signup_disabled: 'Email registration is disabled. Try Google or GitHub.',
+        otp_expired: 'This link has expired. Request a new one.'
+      };
+      if (Object.hasOwn(messages,error.code)) error.message = messages[error.code];
       throw error;
     }
     return result;

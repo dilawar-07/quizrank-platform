@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="QuizRank is an offline academic assessment and competitive practice demo.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; frame-src 'self'; connect-src 'self' https://vgdueglmjnipvuuosqlf.supabase.co; form-action 'none'; base-uri 'none'">
+<meta name="quizrank-build" content="V6.0-auth-ui-rc2">
 <title>QuizRank</title>
 <!--
 Third-party notices for the embedded fonts and component ports.
@@ -2119,6 +2120,7 @@ const store = {
   }
 };
 state = restore();
+state.role = 'visitor';
 // A saved local workspace may resume offline without becoming a cloud account.
 // Local admin catalog: add records without replacing existing attempts or user data.
 try {
@@ -3157,21 +3159,54 @@ function profileView(profile=me(),pub=false) {
   ${pub||!isSelf?'':`<section class="card stack"><h3>Private exam history</h3>${own(state.examAttempts).filter(a=>a.status!=='in progress').map(a=>link(a.config.title,'/results/'+a.id,'ghost','file')).join('')||empty('No submitted exams')}</section><section class="card stack"><h3>Activity timeline</h3>${activityTable()}</section>`}
   ${(!pub||!state.settings.hideRank)?`<section class="card stack"><h3>Contest rating</h3>${trend([1500,...own(state.ratings,profile.id).map(r=>r.rating)],'Contest rating history')}${pub?'':`<div class="profile-badges">${['Bronze','Silver','Gold','Platinum','Diamond'].map(name=>`<div ${name===tier(rating(profile.id))?'data-current':''}>${rankEmblem(name)}<p>${name}</p></div>`).join('')}</div><div class="stack"><div class="between"><span>XP toward next level</span><strong>${xp(profile.id)%100} / 100</strong></div><progress aria-label="XP toward next level" value="${xp(profile.id)%100}" max="100"></progress></div>`}</section>`:''}</div>`);
 }
+
 function authView(key) {
-  const signup = key === 'register', recovery = key === 'forgot-password', reset = key === 'reset-password';
-  const title = signup ? 'Create your account' : recovery ? 'Recover your account' : reset ? 'Set a new password' : 'Log in to QuizRank';
-  const email = field('Email', input('email','','type="email" required maxlength="254" autocomplete="email"'));
-  const password = field('Password', input('password','','type="password" required maxlength="72" ' +
-    (signup || reset ? 'minlength="8" autocomplete="new-password"' : 'autocomplete="current-password"')));
-  const controls = formStart('cloud-auth',key,'auth-fields') +
-    (signup ? field('Display name',input('name','','required maxlength="48" autocomplete="name"')) : '') +
-    (reset ? '' : email) + (recovery ? '' : password) +
-    submit(signup ? 'Sign up' : recovery ? 'Send reset link' : reset ? 'Update password' : 'Log in','auth-submit') + '</form>';
-  return `<div class="auth-entry"><div class="auth-frame"><aside class="auth-brand-panel"><a class="auth-wordmark" href="#/"><span class="auth-q">Q</span> QuizRank</a><div class="auth-brand-copy"><p class="auth-eyebrow">ONLINE EXAMINATION &amp; QUIZ ASSESSMENT</p><h2>Make progress<br>with <em>purpose.</em></h2><p>Practice with confidence, take assessments and discover how far you have come.</p><div class="auth-benefits"><span>${icon('check',16)} Structured examinations</span><span>${icon('check',16)} Personal learning insights</span><span>${icon('check',16)} Personal study workspace</span></div></div><span class="auth-brand-foot">QUIZRANK / LEARNING, MEASURED.</span></aside><section class="auth-form-panel"><a href="#/" class="auth-back">${icon('back',15)} Back to home</a><div class="auth-form-inner">${'<div class="auth-mode" aria-label="Authentication"><a href="#/login">Login</a><a href="#/register">Sign up</a></div>'}
-    <h1>${title}</h1><p class="auth-description">${recovery?'Open the reset email and paste its link into this QuizRank tab.':signup?'Open the confirmation email and paste its link into this QuizRank tab.':'Use your verified QuizRank account.'}</p>
-    ${cloudMessage?'<p role="status" class="auth-demo-note">'+h(cloudMessage)+'</p>':''}
-    ${controls}${!signup&&!recovery&&!reset?'<div class="row">'+button('Continue with Google','oauth-login','google','ghost')+button('Continue with GitHub','oauth-login','github','ghost')+'</div>':''}<div class="auth-bottom"><a href="#/forgot-password">Forgot password?</a> ·
-    ${button('Continue offline','offline-practice','','ghost')}</div></div></section></div></div>`;
+  const signup=key==='register', recovery=key==='forgot-password', reset=key==='reset-password';
+  const verify=key==='verify-email', offline=key==='offline-demo';
+  const providers=!recovery&&!reset&&!verify&&!offline;
+  const title=signup?'Create your account':recovery?'Recover your account':reset?'Set a new password':
+    verify?'Verify your email':offline?'Try offline demo':'Log in to QuizRank';
+  const description=offline?'Choose a fictional profile. Demo activity stays on this device.':
+    verify?'Open your confirmation email and paste its link into the same QuizRank tab that requested it.':
+    signup?'Create an account to access official exams and synced records.':recovery?'Request a password reset link.':
+    reset?'Choose a new password for your QuizRank account.':'Sign in to take official exams and see your synced records.';
+  const email=field('Email address',input('email','','type="email" required maxlength="254" autocomplete="email"'));
+  const passwordAttrs='type="password" required maxlength="72" '+
+    (signup||reset?'minlength="8" autocomplete="new-password"':'autocomplete="current-password"');
+  const password=field('Password',input('password','',passwordAttrs));
+  const confirmation=signup?field('Confirm password',input('confirmPassword','',passwordAttrs)):'';
+  const fictional=offline?state.profiles.filter(p=>state.memberships.some(m=>m.user===p.id&&m.role==='student')):[];
+  const controls=offline?formStart('offline-demo','','auth-fields')+
+    field('Fictional student profile',select('student',fictional.map(p=>[p.id,p.name]),state.studentUser))+
+    submit('Start offline demo','auth-submit')+'</form>':
+    verify?'<div class="row">'+link('Back to login','/login','primary')+link('Try another email','/register','ghost')+'</div>':
+    formStart('cloud-auth',key,'auth-fields')+
+    (signup?field('Display name',input('name','','required maxlength="48" autocomplete="name"')):'')+
+    (reset?'':email)+(recovery?'':password)+confirmation+
+    submit(signup?'Sign up':recovery?'Send reset link':reset?'Update password':'Log in','auth-submit')+'</form>';
+  return `<div class="auth-entry"><div class="auth-frame"><aside class="auth-brand-panel"><a class="auth-wordmark" href="#/"><span class="auth-q">Q</span> QuizRank</a><div class="auth-brand-copy"><p class="auth-eyebrow">ONLINE EXAMINATION &amp; QUIZ ASSESSMENT</p><h2>Make progress<br>with <em>purpose.</em></h2><p>Practice with confidence, take assessments and discover how far you have come.</p><div class="auth-benefits"><span>${icon('check',16)} Structured examinations</span><span>${icon('check',16)} Personal learning insights</span><span>${icon('check',16)} Personal study workspace</span></div></div><span class="auth-brand-foot">QUIZRANK / LEARNING, MEASURED.</span></aside><section class="auth-form-panel"><a href="#/" class="auth-back">${icon('back',15)} Back to home</a><div class="auth-form-inner">
+    <div class="auth-mode" aria-label="Authentication"><a href="#/login" ${key==='login'?'aria-current="page"':''}>Login</a><a href="#/register" ${signup?'aria-current="page"':''}>Sign up</a></div>
+    <h1>${title}</h1><p class="auth-description">${description}</p>
+    <p id="qr-auth-status" class="auth-demo-note" role="status" ${cloudMessage?'':'hidden'}>${h(cloudMessage)}</p>
+    ${controls}
+    ${providers?'<div class="row">'+button('Continue with Google','oauth-login','google','ghost')+button('Continue with GitHub','oauth-login','github','ghost')+'</div>':''}
+    ${providers?'<div class="auth-bottom"><a href="#/forgot-password">Forgot password?</a> · <a href="#/offline-demo">Try offline demo</a></div>':''}
+    <p class="small muted">QuizRank V6.0</p></div></section></div></div>`;
+}
+function setAuthBusy(panel,message) {
+  if(!panel||panel.getAttribute('aria-busy')==='true')return false;
+  panel.setAttribute('aria-busy','true');
+  const status=panel.querySelector('#qr-auth-status');
+  status.hidden=false;status.textContent=message;
+  panel.querySelectorAll('button').forEach(el=>{el.disabled=true;});
+  return true;
+}
+function finishAuthBusy(panel,message='') {
+  if(!panel?.isConnected)return;
+  panel.removeAttribute('aria-busy');
+  panel.querySelectorAll('button').forEach(el=>{el.disabled=false;});
+  const status=panel.querySelector('#qr-auth-status');
+  status.hidden=!message;status.textContent=message;
 }
 function onboardingView() {
   const data=state.onboard[user()]||{};
@@ -3653,7 +3688,7 @@ function route() {
   if(five)return missing();
   if(one==='dashboard'&&state.role!=='student')return restricted('Enter the student portal to open the student dashboard.');
   if(!two&&Object.hasOwn(generalViews,one))return generalViews[one]();
-  if(!two&&['login','register','forgot-password','reset-password'].includes(one))return authView(one);
+  if(!two&&['login','register','forgot-password','reset-password','verify-email','offline-demo'].includes(one))return authView(one);
   if(!two&&Object.hasOwn(prep,one))return prepView(one);
   if(one==='problems'&&!three) return two?(formalActive()?restricted('Practice workspaces are paused while your formal assessment is active.'):practiceView(question(two))):problemsView();
   if(one==='coding'&&!three) return two?(formalActive()?restricted('Coding practice is paused while your formal assessment is active.'):practiceView(two==='playground'?playground:allQuestions().find(q=>q.id===two&&codeTypes.includes(q.type)),true)):codingView();
@@ -3696,7 +3731,7 @@ function render(scrolled=false) {
   reconcile();
   enforceDemoPolicy(state);
   current=paths();
-  const publicRoutes=new Set(['/','/login','/register','/forgot-password','/reset-password']);
+  const publicRoutes=new Set(['/','/login','/register','/forgot-password','/reset-password','/verify-email','/offline-demo']);
   if(/^\/(?:admin-login|admin|examiner|institution)(?:\/|$)/.test(current)){
     current=state.role==='student'?'/dashboard':'/login';history.replaceState(null,'','#'+current);
   }
@@ -3827,7 +3862,15 @@ function moveOrdered(key,index,offset) {
 Object.assign(acts,{
   'auth-logout':async()=>{if(dialog.open)dialog.close();try{await cloud?.logout();}catch(error){cloudMessage=error.message;}roleSwitch('visitor',state.institution);go('/login');},
   'offline-practice':async()=>{try{await cloud?.logout();}catch{}cloudMessage='';roleSwitch('student','grove',accountIds.student);go('/practice-studio');},
-  'oauth-login':async provider=>{try{if(!cloud)throw Error('Open QuizRank through its launcher.');await cloud.loginWithProvider(provider);}catch(error){cloudMessage=error.message;render();}},
+  'oauth-login':async provider=>{
+    const panel=main.querySelector('.auth-form-inner');
+    const brand=provider==='google'?'Google':'GitHub';
+    if(!setAuthBusy(panel,'Connecting to '+brand+'…'))return;
+    try{
+      if(!cloud)throw Error('Open QuizRank through its launcher.');
+      await cloud.loginWithProvider(provider);
+    }catch(error){finishAuthBusy(panel,error.message);}
+  },
   'phase3-sync':async()=>{await syncOfficialData();render();},
   'official-start':startOfficialExam,
   'cloud-records':async()=>{if(!cloudUser)return;try{await loadCloudRecords(cloudUser);render();}catch(error){toast(error.message);}},
@@ -4174,33 +4217,42 @@ Object.assign(forms,{
     if(dialog.open)importView();
   },
   'official-submit':submitOfficialExam,
+  'offline-demo':async(form,fd)=>{
+    const student=value(fd,'student');
+    if(!state.memberships.some(m=>m.user===student&&m.role==='student'))return 'Choose a fictional student profile.';
+    if(cloudUser)await cloud?.logout().catch(()=>{});
+    cloudMessage='';
+    roleSwitch('student',state.institution,student);
+    go('/practice-studio');
+  },
   'cloud-auth':async(form,fd,mode)=>{
     if(!cloud?.ready())return 'Open QuizRank through its launcher to use cloud accounts.';
     const email=value(fd,'email'), password=String(fd.get('password')||'');
-    const control=form.querySelector('button[type="submit"]');
-    if(control.disabled)return;
-    control.disabled=true;
+    if(mode==='register'&&password!==fd.get('confirmPassword'))return 'Passwords do not match.';
+    const panel=form.closest('.auth-form-inner');
+    const progress=mode==='register'?'Requesting verification email…':
+      mode==='forgot-password'?'Requesting a reset link…':mode==='reset-password'?'Updating password…':'Signing in…';
+    if(!setAuthBusy(panel,progress))return;
+    let message='';
     try {
       cloudMessage='';
       if(mode==='register'){
         await cloud.register(email,password,value(fd,'name'));
-        cloudMessage='Check your email for the verification link.';
+        if(form.isConnected)go('/verify-email');
       }else if(mode==='forgot-password'){
         await cloud.recover(email);
-        cloudMessage='If this account exists, a password reset message will arrive by email.';
+        message='If this account exists, a password reset message will arrive by email. Open its link in this tab.';
       }else if(mode==='reset-password'){
         await cloud.reset(password);
         cloudMessage='Password updated. Sign in with your new password.';
-        go('/login');return;
+        go('/login');
       }else{
         const account=await cloud.login(email,password);
         try{await openCloudAccount(account);}
         catch(error){await cloud.logout().catch(()=>{});throw error;}
-        return;
       }
-      render();
     }catch(error){return error.message;}
-    finally{control.disabled=false;}
+    finally{finishAuthBusy(panel,message);}
   },
   onboard:(form,fd)=>{
     const inst=value(fd,'inst'), goal=value(fd,'goal');
