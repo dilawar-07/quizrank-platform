@@ -32,6 +32,10 @@ def local_models():
             and not m.get('remote_model') and not m.get('remote_host')}
 
 class Handler(BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        # Email callbacks can carry one-time authorization codes in the request URL.
+        pass
+
     def setup(self):
         super().setup()
         self.connection.settimeout(15)
@@ -54,7 +58,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.headers.get('Host') != HOST:
             return self.reply(403, error='Invalid host.')
-        if self.path in ('/', '/index.html'):
+        if self.path.split('?', 1)[0] == '/quizrank-cloud.js':
+            return self.send_bytes(200, (ROOT/'quizrank-cloud.js').read_bytes(), 'text/javascript; charset=utf-8')
+        if self.path.split('?', 1)[0] in ('/', '/index.html'):
             return self.send_bytes(200, (ROOT/'index.html').read_bytes().replace(
                 b'__QR_LOCAL_TOKEN__', TOKEN.encode()), 'text/html; charset=utf-8')
         return self.reply(404, error='Not found.')
