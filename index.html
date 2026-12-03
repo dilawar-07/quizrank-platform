@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="QuizRank is an offline academic assessment and competitive practice demo.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self' https://vgdueglmjnipvuuosqlf.supabase.co; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; frame-src 'self'; connect-src 'self' https://vgdueglmjnipvuuosqlf.supabase.co; form-action 'none'; base-uri 'none'">
 <title>QuizRank</title>
 <!--
 Third-party notices for the embedded fonts and component ports.
@@ -1853,6 +1853,161 @@ let state, storageMessage = '';
 const cloud = typeof quizRankCloud === 'undefined' ? null : quizRankCloud;
 let cloudUser = null, cloudProfile = null, cloudHistory = [], cloudMessage = '';
 let practiceStorageKey = KEY;
+
+let officialExams=[], officialBoard=[], cloudPractice=null, preferredModels=[], officialAttempt=null, officialPerformance=null;
+let cloudSyncStatus='', cloudSyncTask=null, officialClock=null;
+const practiceQueueKey = account => 'quizrank.practice-queue.v1.'+account.id;
+function readPracticeQueue(account) {
+  try {
+    const entries = JSON.parse(localStorage.getItem(practiceQueueKey(account)) || '[]');
+    return Array.isArray(entries) ? entries.filter(e=>/^[0-9a-f-]{36}$/i.test(e?.event_id)&&typeof e.correct==='boolean') : [];
+  } catch { return []; }
+}
+function queueCloudPractice(result) {
+  if(!cloudUser || !['Accepted','Incorrect','Partial credit'].includes(result.status))return;
+  queuePracticeEntries([{event_id:crypto.randomUUID(),correct:result.status==='Accepted'}]);
+}
+function queuePracticeEntries(newEntries) {
+  if(!cloudUser||!newEntries.length)return;
+  try {
+    const entries=readPracticeQueue(cloudUser);
+    if(entries.length>=2000){cloudSyncStatus='Practice sync storage is full. Progress is still saved on this device.';return;}
+    const pending=new Map(entries.map(entry=>[entry.event_id,entry]));
+    for(const entry of newEntries)if(!pending.has(entry.event_id)&&pending.size<2000)pending.set(entry.event_id,entry);
+    localStorage.setItem(practiceQueueKey(cloudUser),JSON.stringify([...pending.values()]));
+    if(navigator.onLine) syncOfficialData().catch(()=>{});
+  }catch{cloudSyncStatus='This browser could not queue practice sync.';}
+}
+async function flushPractice(account) {
+  while(cloudUser?.id===account.id){
+    const batch=readPracticeQueue(account).slice(0,100);
+    if(!batch.length)return;
+    await cloud.change('practice_activity?on_conflict=user_id,event_id','POST',
+      batch.map(e=>({...e,user_id:account.id})), 'resolution=ignore-duplicates,return=minimal');
+    const sent=new Set(batch.map(e=>e.event_id));
+    localStorage.setItem(practiceQueueKey(account),JSON.stringify(readPracticeQueue(account).filter(e=>!sent.has(e.event_id))));
+  }
+}
+function clearOfficialData() {
+  officialExams=[];officialBoard=[];cloudPractice=null;preferredModels=[];officialAttempt=null;officialPerformance=null;cloudSyncStatus='';
+}
+function syncOfficialData() {
+  const account=cloudUser;
+  if(!account)return Promise.resolve();
+  if(cloudSyncTask?.account===account)return cloudSyncTask.promise;
+  const task={account};
+  task.promise=(async()=>{
+    try{
+      await flushPractice(account);
+      const [exams, rankings, practice, models, performance]=await Promise.all([
+        cloud.get('exams?select=id,title,opens_at,closes_at,duration_seconds&order=opens_at.asc&limit=100'),
+        cloud.rpc('official_leaderboard'),
+        cloud.rpc('practice_summary'),
+        cloud.get('model_config?select=model_name&recommended=eq.true&order=model_name'),
+        cloud.rpc('official_performance'),
+        loadCloudRecords(account)
+      ]);
+      if(cloudUser!==account)return;
+      officialExams=exams;officialBoard=rankings;cloudPractice=practice[0];preferredModels=models;officialPerformance=performance[0];
+      cloudSyncStatus='Cloud records synced.';
+    }catch{
+      if(cloudUser===account)cloudSyncStatus='Cloud records could not sync. Connect and retry. Offline practice is available.';
+    }finally{if(cloudSyncTask===task)cloudSyncTask=null;}
+  })();
+  cloudSyncTask=task;return task.promise;
+}
+function officialSyncControl(){
+  return '<div class="row">'+button('Sync cloud records','phase3-sync','','ghost')+
+    '<span class="small muted" role="status">'+h(cloudSyncStatus||'Connect to sync official records.')+'</span></div>';
+}
+function officialExamList(){
+  if(!cloudUser)return '<section class="card stack"><h3>Official assessments</h3>'+link('Sign in for official exams','/login','ghost')+'</section>';
+  const cards=officialExams.map(exam=>{
+    const now=Date.now(), opens=Date.parse(exam.opens_at), closes=Date.parse(exam.closes_at);
+    const attempt=cloudHistory.find(x=>x.exam_id===exam.id);
+    const action=attempt?.grade ? '<strong>'+h(attempt.grade.score+' / '+attempt.grade.max_score)+'</strong>' :
+      opens>now ? pill('Scheduled') : closes<=now||attempt&&Date.parse(attempt.deadline)<=now ? pill('Closed') :
+      button(attempt?'Resume official exam':'Start official exam','official-start',exam.id,'primary');
+    return '<div class="between list-item"><div><strong>'+h(exam.title)+'</strong><p class="small muted">'+
+      h(stamp(opens)+' – '+stamp(closes)+' · '+Math.ceil(exam.duration_seconds/60)+' min')+'</p></div>'+action+'</div>';
+  });
+  return '<section class="card stack"><h3>Official assessments</h3>'+officialSyncControl()+
+    (cards.join('')||'<p class="muted">No upcoming or open official exams.</p>')+'</section>';
+}
+function officialExamWorkspace(){
+  if(!cloudUser||!officialAttempt)return restricted('Open the official exam from the Exam arena.');
+  const a=officialAttempt;
+  const questions=a.questions.map((q,i)=>'<fieldset class="card stack"><legend>'+h((i+1)+'. '+q.prompt)+'</legend>'+
+    q.options.map(option=>'<label class="choice"><input type="radio" name="'+h(q.id)+'" value="'+h(option.id)+'" '+
+      (a.responses[q.id]===option.id?'checked':'')+'><span>'+h(option.label)+'</span></label>').join('')+'</fieldset>');
+  return page(pageHead(a.title,'Official assessment · an internet connection is required to submit.',
+    link('Exam arena','/exams','ghost'))+'<p id="official-clock" class="pill" role="timer"></p>'+
+    formStart('official-submit','','stack')+questions.join('')+submit('Submit official exam','primary')+'</form>');
+}
+function mountOfficialClock(){
+  clearInterval(officialClock);
+  const label=document.getElementById('official-clock'), a=officialAttempt;
+  if(!label||!a)return;
+  const tick=()=>{
+    const left=Math.max(0,Math.ceil((Date.parse(a.deadline)-Date.now())/1000));
+    label.textContent=Math.floor(left/60)+':'+String(left%60).padStart(2,'0')+' remaining';
+    if(!left){
+      label.textContent='Time expired';
+      label.nextElementSibling?.querySelector('button[type="submit"]')?.setAttribute('disabled','');
+      clearInterval(officialClock);
+    }
+  };
+  tick();if(Date.parse(a.deadline)>Date.now())officialClock=setInterval(tick,1000);
+}
+async function startOfficialExam(id){
+  const account=cloudUser;
+  if(!account)return;
+  try{
+    const [row]=await cloud.rpc('start_exam',{exam:id});
+    if(cloudUser!==account||!row)return;
+    const prior=officialAttempt?.attempt_id===row.attempt_id?officialAttempt.responses:{};
+    officialAttempt={...row,title:officialExams.find(e=>e.id===id)?.title||'Official exam',responses:prior};
+    go('/exams/official');
+  }catch{toast('Could not open this exam. Check your connection, schedule, and attempt status.');}
+}
+async function submitOfficialExam(form){
+  const a=officialAttempt, account=cloudUser;
+  const control=form.querySelector('button[type="submit"]');
+  if(!a||!account||control.disabled)return;
+  if(!navigator.onLine)return 'Connect to submit before the official deadline. Your answers remain in this tab.';
+  if(Date.now()>=Date.parse(a.deadline))return 'The official deadline has passed.';
+  control.disabled=true;
+  try{
+    const row=await cloud.rpc('submit_exam',{attempt:a.attempt_id,responses:a.responses});
+    if(cloudUser!==account)return;
+    const grade=Array.isArray(row)?row[0]:row;
+    officialAttempt=null;
+    await syncOfficialData();
+    if(cloudUser===account){go('/profile');toast('Official result: '+grade.score+' / '+grade.max_score);}
+  }catch{
+    // A disconnected response may follow a committed submission.
+    try{
+      const [grade]=await cloud.get('results?select=score,max_score&attempt_id=eq.'+encodeURIComponent(a.attempt_id));
+      if(grade&&cloudUser===account){officialAttempt=null;await syncOfficialData();go('/profile');return;}
+    }catch{}
+    return 'Submission could not be confirmed. Reconnect and retry before the deadline.';
+  }finally{if(Date.now()<Date.parse(a.deadline))control.disabled=false;}
+}
+function officialLeaderboardPanel(){
+  if(!cloudUser)return '';
+  return '<section class="card stack"><h2>Official leaderboard</h2><p class="small muted">Opt-in standings use official marks and pseudonyms.</p>'+
+    officialSyncControl()+ (officialBoard.length ? table('Official leaderboard',['Rank','Learner','Marks','Exams'],
+      officialBoard.map(r=>[h(r.place),h(r.participant+(r.is_you?' (you)':'')),h(r.points),h(r.exams)])) :
+      '<p class="muted">No opted-in official results yet.</p>')+'</section>';
+}
+function cloudPracticePanel(){
+  if(!cloudUser)return '';
+  const pending=readPracticeQueue(cloudUser).length;
+  return '<section class="card stack"><h3>Synced practice</h3><p>Self-reported practice · '+
+    h(cloudPractice?cloudPractice.correct+' correct / '+cloudPractice.logged+' attempts':'No synced summary loaded')+
+    (pending?' · '+h(pending)+' pending':'')+'</p>'+(officialPerformance?'<p>Official exams · '+h(officialPerformance.exams)+' graded · '+h(officialPerformance.points)+' / '+h(officialPerformance.available)+' total marks</p>':'')+officialSyncControl()+'</section>';
+}
+
 function switchPracticeAccount(account) {
   practiceStorageKey = account ? KEY + '.' + account.id : KEY;
   state = restore();
@@ -1868,11 +2023,13 @@ async function openCloudAccount(account) {
   cloudUser = account;
   switchPracticeAccount(account);
   go('/dashboard');
+  await syncOfficialData();
+  if(cloudUser===account&&['/profile','/exams','/leaderboard','/analytics','/zen','/settings'].includes(paths()))render();
 }
 async function loadCloudRecords(account) {
   const where = 'user_id=eq.' + encodeURIComponent(account.id);
   const [profiles, attempts, results] = await Promise.all([
-    cloud.get('profiles?select=display_name&' + where),
+    cloud.get('profiles?select=display_name,leaderboard_opt_in&' + where),
     cloud.get('attempts?select=id,exam_id,started_at,deadline&order=started_at.desc&limit=100&' + where),
     cloud.get('results?select=attempt_id,score,max_score,submitted_at&order=submitted_at.desc&limit=100&' + where)
   ]);
@@ -1883,7 +2040,7 @@ async function loadCloudRecords(account) {
       profiles.push(...await cloud.change('profiles', 'POST', {user_id: account.id, display_name: name}));
     } catch (error) {
       if (error.status !== 409) throw error;
-      profiles.push(...await cloud.get('profiles?select=display_name&' + where));
+      profiles.push(...await cloud.get('profiles?select=display_name,leaderboard_opt_in&' + where));
     }
   }
   if (cloud.user()?.id !== account.id) return;
@@ -1907,7 +2064,7 @@ function mountCloud() {
   if (!cloud) return;
   cloud.onChange((account, recovering) => {
     if (!account && !recovering && cloudUser) {
-      cloudUser = null; cloudProfile = null; cloudHistory = [];
+      cloudUser = null; cloudProfile = null; cloudHistory = []; clearOfficialData();
       switchPracticeAccount(null);
       state.role = 'visitor';
       if (dialog.open) dialog.close();
@@ -2032,6 +2189,7 @@ function recordPractice(q,value,result) {
     }
     if(result.status==='Incorrect'&&!s.mistakes.some(m=>m.user===user()&&m.q===q.id)) s.mistakes.push({user:user(),q:q.id});
   });
+  queueCloudPractice(result);
 }
 function answerText(q,value) {
   if(!hasAnswer(value)) return 'Unanswered';
@@ -2522,7 +2680,7 @@ const examMax = e => sum(examQuestions(e).map(q=>q.marks));
 const epochStatus = e => e.status==='Scheduled'&&Date.now()>=e.scheduled?'Live':e.status;
 const userAttempts = (e,id=user()) => own(state.examAttempts,id).filter(a=>a.exam===e.id);
 const activeAttempt = e => userAttempts(e).find(a=>a.status==='in progress');
-const formalActive = () => own(state.examAttempts).some(a=>a.status==='in progress'&&a.config.mode!=='Mock'&&a.deadlineAt>Date.now());
+const formalActive = () => !!(officialAttempt&&Date.parse(officialAttempt.deadline)>Date.now()) || own(state.examAttempts).some(a=>a.status==='in progress'&&a.config.mode!=='Mock'&&a.deadlineAt>Date.now());
 const sectionFor = (a,id) => a.sectionDeadlines.find(x=>x.ids.includes(id));
 const answerable = (a,id,now=Date.now()) => {
   const section=sectionFor(a,id);
@@ -2627,7 +2785,7 @@ function examCard(e) {
 function examsView() {
   const list=state.exams.filter(examVisible).filter(e=>ui.examFilter==='All'||ui.examFilter===e.mode);
   return page(`${pageHead('Exam arena','Scheduled assessments, mock exams and instant practice with local timers.',link('Join by code','/exams/join','primary','arrow'),'Assessment')}
-  <div class="stack"><div class="tabs" aria-label="Assessment modes">${['All',...examModes].map(x=>`<button type="button" class="chip" data-act="exam-filter" data-id="${x}" aria-pressed="${ui.examFilter===x}">${x}</button>`).join('')}</div>
+  <div class="stack">${officialExamList()}<div class="tabs" aria-label="Assessment modes">${['All',...examModes].map(x=>`<button type="button" class="chip" data-act="exam-filter" data-id="${x}" aria-pressed="${ui.examFilter===x}">${x}</button>`).join('')}</div>
   ${list.length?`<div class="grid three">${list.map(examCard).join('')}</div>`:empty('No exams in this category','Try another exam mode.')}</div>`);
 }
 function joinView() {
@@ -2978,7 +3136,7 @@ function analyticsView() {
   <div class="stack"><div class="dash-metrics">${stat('Distinct solved',sum(Object.values(counts)),'Practice questions','/problems')}${stat('Practice acceptance',graded?fmt(accepted/graded*100)+'%':'N/A','Accepted / eligible graded attempts','/problems')}${stat('Weak topics',weakTopics().length,'From the mistake notebook','/mistakes')}</div>
   <div class="grid"><section class="card stack"><h3>Practice activity</h3>${heatmap()}</section><section class="card stack"><h3>Rating history</h3>${trend(ratings,'Local rating history')}</section></div>
   <section class="card stack"><h3>Topic performance</h3>${groups.length?table('Topic performance',['Topic','Accepted','Attempted'],groups.map(topic=>{const list=data.filter(s=>versionQuestion(s.vid)?.topic===topic);return [h(topic),list.filter(s=>s.status==='Accepted').length,list.length];})):empty('No topic activity yet')}</section>
-  ${activityTable(data.slice().reverse())}</div>`,studentNav,'Study tools');
+  ${cloudPracticePanel()}${activityTable(data.slice().reverse())}</div>`,studentNav,'Study tools');
 }
 const achievements = [['First step','Solve any original question',()=>practiceHistory().some(s=>s.status==='Accepted')],['Exam ready','Finish a mock assessment',()=>own(state.examAttempts).some(a=>a.config.mode==='Mock'&&a.status!=='in progress')],['Arena regular','Complete a rated local contest',()=>own(state.ratings).length>0],['Pathfinder','Finish a learning path',()=>learningPaths.some(p=>own(state.progress).filter(r=>r.path===p.id).length===p.steps.length)]];
 function profileView(profile=me(),pub=false) {
@@ -3021,7 +3179,7 @@ function settingsView() {
   const styleOptions=[['default','Ivory / deep pine'],['pine','Sage highlight']];
   return layout(`${pageHead('Settings','Customize this browser’s demo. Profile visibility rules are fixed.')}
   <div class="stack">${formStart('settings')}<div class="grid"><section class="card stack"><h2>Profile and privacy</h2>
-  ${field(cloudUser?'Display name':'Offline display name',input('name',cloudProfile?.display_name||profile.name,'required maxlength="48"'))}${field('Username',input('username',profile.username,'required minlength="3" maxlength="24" pattern="[A-Za-z0-9_\\-]+"'))}${field('Avatar initials',input('avatar',profile.avatar,'required maxlength="3"'))}${field('Study goal',input('goal',profile.goal||'','maxlength="100"'))}${lockedCheck('public','Enable public profile')}${lockedCheck('hideRank','Hide my rank and rating on public surfaces')}${lockedCheck('hideStreak','Hide my streak')}<p id="qr-policy-note" class="small muted">These local demo settings are always enabled and cannot be changed here.</p></section>
+  ${cloudUser?check('leaderboardOptIn','Include my official marks under a pseudonym',cloudProfile?.leaderboard_opt_in):''}${field(cloudUser?'Display name':'Offline display name',input('name',cloudProfile?.display_name||profile.name,'required maxlength="48"'))}${field('Username',input('username',profile.username,'required minlength="3" maxlength="24" pattern="[A-Za-z0-9_\\-]+"'))}${field('Avatar initials',input('avatar',profile.avatar,'required maxlength="3"'))}${field('Study goal',input('goal',profile.goal||'','maxlength="100"'))}${lockedCheck('public','Enable public profile')}${lockedCheck('hideRank','Hide my rank and rating on public surfaces')}${lockedCheck('hideStreak','Hide my streak')}<p id="qr-policy-note" class="small muted">These local demo settings are always enabled and cannot be changed here.</p></section>
   <section class="card stack"><h2>Appearance and shortcuts</h2>
   ${field('Theme',select('theme',[['dark','Dark forest'],['light','Light sage']],s.theme))}
   ${field('Profile banner',select('profileStyle',[['default','Forest'],...(xp()>=100?[['canopy','Canopy · unlocked']]:[])],profile.style||'default'))}
@@ -3173,7 +3331,7 @@ function leaderboardView() {
   const change=n=>`<span class="qr-rank-change ${n>0?'up':n<0?'down':'flat'}">${n>0?'↑ +':n<0?'↓ −':'— '}${fmtRank(Math.abs(n))}</span>`;
   const participant=r=>`<div class="qr-rank-person"><span class="qr-rank-initial" aria-hidden="true">${h(initials(r.name))}</span><span>${r.username?`<a href="#/u/${h(r.username)}">${h(r.name)}</a>`:h(r.name)}${r.current?' <small class="qr-rank-you">You</small>':''}</span></div>`;
   const rankings=list.length?`<div class="qr-rank-table">${table('Rankings',['Rank','Participant','College / institution','Tier','Rating','7-day change'],list.map(r=>[`<span class="qr-rank-medal rank-${r.rank<=3?r.rank:'other'}" aria-label="Rank ${r.rank}">${r.rank}</span>`,participant(r),h(institutions.find(i=>i.id===r.inst)?.name||'—'),pill(tier(r.rating)),`<strong class="qr-rank-number">${fmtRank(r.rating)}</strong>`,change(r.weekly)]))}</div>`:empty('No names match your search');
-  const content=`<div class="qr-rank-view">${pageHead('Leaderboard','Compare contest ratings across QuizRank.',link('Ranking privacy','/settings','ghost'))}
+  const content=`${officialLeaderboardPanel()}<div class="qr-rank-view">${pageHead('Leaderboard','Compare contest ratings across QuizRank.',link('Ranking privacy','/settings','ghost'))}
     <div class="qr-rank-toolbar"><div class="tabs" aria-label="Ranking scope">${['Global','College','Weekly'].map(x=>`<button class="chip" type="button" data-act="rank-scope" data-id="${x}" aria-pressed="${scope===x}">${x}</button>`).join('')}</div>
     ${formStart('rank-search','','row qr-rank-search')}${field('Search display names',input('term',ui.rankTerm,'type="search" placeholder="Search rankings" maxlength="60"'))}${submit('Search','ghost')}</form>
     <div class="qr-rank-summary"><span class="qr-rank-summary-icon">${icon('chart',22)}</span><div><span>Your rank</span><strong>${position>=0?'#'+(position+1):'Hidden'}</strong></div><div><span>Your rating</span><strong>${state.role==='visitor'?'—':fmtRank(self.rating)}</strong></div></div></div>
@@ -3387,6 +3545,26 @@ function studioView(){
  const source=practiceDocument.replace('__QR_PRACTICE_KEY__',practiceKey(user())).replace('<html lang="en">','<html lang="en" data-theme="'+(state.settings.theme==='light'?'light':'dark')+'">').replace('</style>','</style>'+studioPhaseStyle);
  return layout(pageHead('Practice Studio','Subject-wise CS quizzes, instant evaluation and local Zen tutoring.',link('Student dashboard','/dashboard','ghost','back'),'Student portal')+notice('40 practice questions · local browser storage · Zen uses local Qwen after setup.')+`<iframe title="QuizRank Practice Studio" class="qr-practice-frame" srcdoc="${h(source)}" style="width:100%;height:760px;border:0;border-radius:16px;background:#faf9f4" loading="eager"></iframe>`,studentNav,'Student portal');
 }
+async function syncCompletedStudioPractice(event) {
+  const account=cloudUser;
+  if(!account||event.storageArea!==localStorage||event.key!==practiceKey(user())||!event.newValue)return;
+  const before=JSON.parse(event.oldValue||'[]');
+  const finished=new Set(Array.isArray(before)?before.filter(attempt=>attempt.done).map(attempt=>attempt.id):[]);
+  const after=JSON.parse(event.newValue);
+  if(!Array.isArray(after))return;
+  const newEntries=[];
+  for(const attempt of after.filter(row=>row.done&&!finished.has(row.id)).slice(0,20)){
+    if(!Array.isArray(attempt.questions)||!Array.isArray(attempt.choices))continue;
+    for(const [i, question] of attempt.questions.slice(0,40).entries()){
+      const key=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(account.id+':'+attempt.id+':'+i));
+      const hex=[...new Uint8Array(key).slice(0,16)].map(byte=>byte.toString(16).padStart(2,'0')).join('');
+      newEntries.push({event_id:hex.replace(/^(........)(....)(....)(....)(............)$/,'$1-$2-$3-$4-$5'),
+        correct:question.answer===attempt.choices[i]});
+    }
+  }
+  if(cloudUser===account)queuePracticeEntries(newEntries);
+}
+window.addEventListener('storage',event=>{syncCompletedStudioPractice(event).catch(()=>{});});
 function studioReport() { return missing(); }
 function portalChooser(){return page(pageHead('Choose your workspace','Online Examination and Quiz Assessment Platform','','QuizRank')+notice('Local demonstration · fictional accounts only. This is not secure authentication.')+`<div class="grid three"><section class="card stack"><p class="eyebrow">01 · Learner</p><h2>Student portal</h2><p class="muted">Exams, Practice Studio, results and progress.</p>${button('Enter student portal','portal-enter','student','primary','arrow')}</section><section class="card stack"><p class="eyebrow">02 · Operations</p><h2>Admin portal</h2><p class="muted">Create assessments, manage records and view reports.</p>${button('Enter admin portal','portal-enter','admin','primary','arrow')}</section><section class="card stack"><p class="eyebrow">03 · Staff</p><h2>Examiner portal</h2><p class="muted">Question bank, manual evaluation and classes.</p>${button('Enter examiner portal','portal-enter','examiner','ghost','arrow')}</section></div><div class="row" style="margin-top:20px">${link('Choose another demo account','/login','ghost')}${link('Return home','/','ghost')}</div>`);}
 // Zen standalone workspace: conversation stays in this tab, per demo account.
@@ -3407,7 +3585,7 @@ function zenWorkspaceView(){
 <g class="zw-wave-layer"><path fill="url(#zw-wave-a)" d="M-100 630C-20 480 10 425 140 400S305 235 480 278 650 214 810 280 930 390 1080 370 1220 480 1300 550V780H-100Z"/></g>
 <g class="zw-wave-layer"><path fill="url(#zw-wave-b)" d="M-100 690C35 575 5 475 160 458S315 310 500 345 650 265 805 336 940 435 1080 425 1200 565 1300 590V780H-100Z"/></g>
 <g class="zw-wave-layer"><path fill="url(#zw-wave-c)" d="M-100 725C50 640 65 535 190 520S345 375 520 400 650 320 800 390 930 495 1060 478 1200 570 1300 660V780H-100Z"/></g>
-<g class="zw-wave-layer"><path fill="url(#zw-wave-d)" d="M-100 760C65 705 110 605 215 585S365 455 535 465 670 390 805 460 930 555 1070 540 1190 650 1300 695V780H-100Z"/></g></svg></div><div class="zw-head"><div class="zw-brand"><span class="zw-brand-icon">${icon('spark',23)}</span><div><h1>Zen</h1><p class="zw-sub">Your local study assistant</p></div></div><button type="button" class="zw-new" id="zw-new">＋ New chat</button></div><div class="zw-thread" id="zw-thread" role="log" aria-label="Conversation" aria-live="polite">${zenWorkspaceThread(z)}</div><div class="zw-status" id="zw-status" role="status"></div><form class="zw-composer" id="zw-composer"><textarea id="zw-input" rows="1" maxlength="1200" aria-label="Ask Zen a question" placeholder="Ask Zen anything…">${h(z.draft)}</textarea><div class="zw-tools"><span class="zw-model">${icon('spark',14)} Local model · Local</span><span id="zw-count" class="zw-count"></span><button id="zw-send" class="zw-send" type="submit" title="Send message" aria-label="Send message"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button></div></form><p class="zw-foot">Enter to send · Shift + Enter for a new line · AI can make mistakes. Each question is processed independently.</p></section>`;
+<g class="zw-wave-layer"><path fill="url(#zw-wave-d)" d="M-100 760C65 705 110 605 215 585S365 455 535 465 670 390 805 460 930 555 1070 540 1190 650 1300 695V780H-100Z"/></g></svg></div><div class="zw-head"><div class="zw-brand"><span class="zw-brand-icon">${icon('spark',23)}</span><div><h1>Zen</h1><p class="zw-sub">Your local study assistant${preferredModels.length?' · Recommended: '+h(preferredModels.map(m=>m.model_name).join(', ')):''}</p></div></div><button type="button" class="zw-new" id="zw-new">＋ New chat</button></div><div class="zw-thread" id="zw-thread" role="log" aria-label="Conversation" aria-live="polite">${zenWorkspaceThread(z)}</div><div class="zw-status" id="zw-status" role="status"></div><form class="zw-composer" id="zw-composer"><textarea id="zw-input" rows="1" maxlength="1200" aria-label="Ask Zen a question" placeholder="Ask Zen anything…">${h(z.draft)}</textarea><div class="zw-tools"><span class="zw-model">${icon('spark',14)} Local model · Local</span><span id="zw-count" class="zw-count"></span><button id="zw-send" class="zw-send" type="submit" title="Send message" aria-label="Send message"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button></div></form><p class="zw-foot">Enter to send · Shift + Enter for a new line · AI can make mistakes. Each question is processed independently.</p></section>`;
 }
 async function zenWorkspaceRequest(message){
  if(!zenWorkspaceAvailable())throw Error('Open Start-QuizRank.cmd to connect to Zen. Run Ollama setup once if the model is not installed.');
@@ -3444,6 +3622,7 @@ function route() {
   if(one==='coding'&&!three) return two?(formalActive()?restricted('Coding practice is paused while your formal assessment is active.'):practiceView(two==='playground'?playground:allQuestions().find(q=>q.id===two&&codeTypes.includes(q.type)),true)):codingView();
   if(one==='exams'){
     if(!two)return examsView();
+    if(two==='official'&&!three)return officialExamWorkspace();
     if(two==='join'&&!three)return joinView();
     if(three==='attempt'&&!four)return state.role==='student'?attemptView(examBy(two)):restricted();
     if(!three)return examView(examBy(two));
@@ -3502,6 +3681,7 @@ function render(scrolled=false) {
     main.innerHTML=page(pageHead('This view could not open','Return to the dashboard and try again.',link('Dashboard',roleHome[state.role],'primary')));
   }
   main.dataset.route=current;
+  mountOfficialClock();
   try { enhanceView(previousRenderRoute!==current); } catch (error) { console.error(error); }
   for(const frame of main.querySelectorAll('.qr-practice-frame'))frame.addEventListener('load',()=>{try{frame.contentDocument.documentElement.dataset.theme=state.settings.theme;}catch{}},{once:true});
   previousRenderRoute=current;
@@ -3610,6 +3790,8 @@ function moveOrdered(key,index,offset) {
 Object.assign(acts,{
   'auth-logout':async()=>{if(dialog.open)dialog.close();try{await cloud?.logout();}catch(error){cloudMessage=error.message;}roleSwitch('visitor',state.institution);go('/login');},
   'offline-practice':async()=>{try{await cloud?.logout();}catch{}cloudMessage='';roleSwitch('student','grove',accountIds.student);go('/practice-studio');},
+  'phase3-sync':async()=>{await syncOfficialData();render();},
+  'official-start':startOfficialExam,
   'cloud-records':async()=>{if(!cloudUser)return;try{await loadCloudRecords(cloudUser);render();}catch(error){toast(error.message);}},
   close:()=>dialog.close(), search:openSearch, account:()=>openAccount(), menu:()=>openAccount(true),
   sidebar:()=>{store.change(s=>s.settings.sidebar=!s.settings.sidebar);render();focusAfter('[data-act="sidebar"]');},
@@ -3953,6 +4135,7 @@ Object.assign(forms,{
     }catch(error){importer={text,error:error.message};}
     if(dialog.open)importView();
   },
+  'official-submit':submitOfficialExam,
   'cloud-auth':async(form,fd,mode)=>{
     if(!cloud?.ready())return 'Open QuizRank through its launcher to use cloud accounts.';
     const email=value(fd,'email'), password=String(fd.get('password')||'');
@@ -3991,7 +4174,7 @@ Object.assign(forms,{
     if(!name||!avatar||state.profiles.some(p=>p.id!==user()&&p.username===username))return 'Enter a display name, avatar and unique username.';
     if(cloudUser){
       const account=cloudUser;
-      const updated=await cloud.change('profiles?user_id=eq.'+encodeURIComponent(account.id),'PATCH',{display_name:name});
+      const updated=await cloud.change('profiles?user_id=eq.'+encodeURIComponent(account.id),'PATCH',{display_name:name,leaderboard_opt_in:fd.has('leaderboardOptIn')});
       if(cloudUser?.id!==account.id||!updated.length)return 'Sign in again to update your profile.';
       cloudProfile=updated[0];
     }
@@ -4181,6 +4364,7 @@ document.addEventListener('submit',async event=>{
 });
 function fieldChanged(event){
   const node=event.target;
+  if(node.form?.dataset.form==='official-submit'&&node.checked&&officialAttempt)officialAttempt.responses[node.name]=node.value;
   if(node.matches('[data-lib-set]')&&event.type==='change'){ui.problemSet=node.value;filters.page=1;render();return;}
   if(node.matches('[data-filter]')){
     if(event.type==='change'&&node.type==='search')return;
@@ -4465,6 +4649,7 @@ if(!storageMessage)store.change(()=>{});
 if(!location.hash)history.replaceState(null,'','#/');
 render();
 mountCloud();
+window.addEventListener('online',()=>{syncOfficialData().then(()=>{if(['/exams','/profile','/analytics','/leaderboard'].includes(paths()))render();});});
 </script>
 <script id="ql-v45-interactions">
 // V4.5 landing-only interactions; existing application handlers are unchanged.

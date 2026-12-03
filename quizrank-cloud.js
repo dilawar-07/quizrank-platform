@@ -190,7 +190,7 @@ const quizRankCloud = (() => {
     onChange: listener => listeners.add(listener),
     ready: () => validOrigin,
     get: resource => authorized(dataRoot + resource),
-    change: (resource, method, body) => authorized(dataRoot + resource, {method, body, prefer: 'return=representation'}),
+    change: (resource, method, body, prefer = 'return=representation') => authorized(dataRoot + resource, {method, body, prefer}),
     rpc: (name, body = {}) => authorized(dataRoot + 'rpc/' + name, {method: 'POST', body})
   });
 })();
