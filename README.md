@@ -4,13 +4,15 @@ QuizRank is a localhost learning and exam application with offline practice and 
 
 ## Install on Windows
 
-Download the student ZIP from [GitHub Releases](https://github.com/dilawar-07/quizrank-platform/releases) after the V6.0 release is approved. Extract the entire ZIP and double-click `QuizRank.exe`. Keep the launcher window open. The app opens at `http://127.0.0.1:17384/`. See [the Windows guide](README-Windows.txt) for file layout, unsigned-build details and troubleshooting. The Go EXE needs no Python.
+Download the student ZIP from [GitHub Releases](https://github.com/dilawar-07/quizrank-platform/releases) from the V6.0 pre-release. Extract the entire ZIP and double-click `QuizRank.exe`. Keep the launcher window open. The app opens at `http://127.0.0.1:17384/`. See [the Windows guide](README-Windows.txt) for file layout, unsigned-build details and troubleshooting. The Go EXE needs no Python.
 
 Use **Continue offline** for local practice. Online accounts and official exams use Supabase. GitHub and Google require the operator to enable their OAuth providers. See [authentication](AUTHENTICATION.md) and [synchronization](SYNCHRONIZATION.md).
 
-## Windows editions
+## V6.0 Windows pre-release
 
-Choose the lightweight ZIP for on-demand setup or the full ZIP for the bundled verified Ollama installer. See [Zen setup](ZEN-SETUP.md).
+Download the lightweight Windows x64 ZIP and its checksum from the [V6.0 pre-release](https://github.com/dilawar-07/quizrank-platform/releases/tag/v6.0.0). [V5.0 remains the stable release](https://github.com/dilawar-07/quizrank-platform/releases/tag/v5.0-windows-fa47454).
+
+The Go launcher is unsigned. Extract the complete ZIP, keep Windows security enabled, and stop if Windows blocks the executable. For Zen, use the integrated setup to download the verified official Ollama installer directly. [Zen setup](ZEN-SETUP.md)
 
 ## Use Zen
 
