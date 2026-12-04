@@ -6,9 +6,9 @@ QUIZRANK V6.0 STUDENT - UNSIGNED WINDOWS X64 CANDIDATE
    http://127.0.0.1:17384/ while the launcher window is open.
 3. Use Continue offline on the sign-in screen for local practice. Student
    practice does not require Python, Ollama or an internet connection.
-4. For Zen, install the official Ollama Windows app, start it, and install
-   a local text model of your choice, for example: ollama pull qwen3:0.6b
-   Open Zen, refresh the model list and choose an installed model.
+4. Open Zen → Zen setup and diagnostics. Approve each step to download
+   and open the official Ollama installer and download the recommended
+   Qwen3 model. See ZEN-SETUP.md for requirements and progress details.
 5. If the launcher reports a port conflict, close the other QuizRank
    launcher or application using port 17384. Then reopen QuizRank.
 
