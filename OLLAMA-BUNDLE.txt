@@ -1,12 +1,1 @@
-QuizRank V6.0 — optional full Windows candidate (student only)
-
-This package includes the original official Ollama v0.40.19 Windows installer in AI/OllamaSetup.exe. It is not silently executed. Extract all files, open QuizRank.exe, and if you want Zen AI and Ollama is absent, review the bundled official installer and run it with your consent. Keep Windows security enabled. If blocked, stop rather than bypass protections.
-
-The Qwen3 model is not bundled. Internet access and additional disk space are needed for the first model download. Use the completed Zen setup wizard when incorporated into this release, or use Ollama's documented installation steps. Once the model is installed, local inference can work offline. Supabase authentication and official exams require Internet.
-
-Ollama installer provenance: https://github.com/ollama/ollama/releases/tag/v0.40.19
-Original installer size: 1953925384 bytes. SHA256:
-8b5714e2516809bd8b95d136d42846df2d98b87df514cd5508eb69b5e5f43143
-Ollama source license is included from the matching upstream tag. Original installer remains unmodified with its bundled notices. Review third-party redistribution terms before public release. No model weights or private admin files included.
-
-This is a packaging candidate based on the committed authentication RC2, not a final release. Integrated Zen wizard changes from Codex must be incorporated and tested before publication. This branch has no release publishing permissions and does not modify the existing release. Keep the lightweight ZIP available for users who already have Ollama.
+The full ZIP includes AI/OllamaSetup.exe, the original official Ollama 0.40.19 installer, and the upstream license. Open Zen setup, verify the bundled installer, and explicitly approve opening it. Follow Windows prompts. Qwen3 is an optional first-run download. See ZEN-SETUP.md.

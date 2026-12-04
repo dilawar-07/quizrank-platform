@@ -291,6 +291,6 @@ func main() {
 	if os.Getenv("QUIZRANK_NO_BROWSER") != "1" {
 		go openBrowser()
 	}
-	server := &http.Server{Handler: handler(page, cloud, token), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 195 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
+	server := &http.Server{Handler: newZenSetup().wrap(handler(page, cloud, token), token), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 195 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
 	log.Fatal(server.Serve(listener))
 }

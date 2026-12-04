@@ -1728,6 +1728,12 @@ main[data-route="/zen"] .zw-wave svg{width:112%;height:100%;left:-6%;bottom:-3%}
 <style id="qr-zen-model-controls">
 #zw-model,#zw-refresh-models{color:inherit;background:#342048;border:1px solid #896bb1;border-radius:8px;padding:5px 8px;max-width:100%}
 #zw-model-status{font-size:.75rem;white-space:normal}.zw-tools>.zw-model:first-child{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+ .zw-setup{position:relative;z-index:1;padding:12px 16px;margin:0 auto;max-width:min(760px,96%);width:100%;border:1px solid #9a7bc077;border-radius:14px;background:#211330d9;color:#f0e6ff}
+.zw-setup summary{cursor:pointer;font-weight:700}.zw-setup p{margin:6px 0;font-size:.83rem}
+.zw-setup label{display:flex;gap:8px;align-items:flex-start;font-size:.82rem}.zw-setup progress{width:100%;accent-color:#be97ff}
+.zw-setup-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
+.zw-setup button{color:inherit;background:#422961;border:1px solid #9a7bc0;border-radius:9px;padding:5px 10px}
+.zw-setup button:disabled{opacity:.5}.zw-setup [hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -3625,7 +3631,97 @@ function zenWorkspaceView(){
 <g class="zw-wave-layer"><path fill="url(#zw-wave-a)" d="M-100 630C-20 480 10 425 140 400S305 235 480 278 650 214 810 280 930 390 1080 370 1220 480 1300 550V780H-100Z"/></g>
 <g class="zw-wave-layer"><path fill="url(#zw-wave-b)" d="M-100 690C35 575 5 475 160 458S315 310 500 345 650 265 805 336 940 435 1080 425 1200 565 1300 590V780H-100Z"/></g>
 <g class="zw-wave-layer"><path fill="url(#zw-wave-c)" d="M-100 725C50 640 65 535 190 520S345 375 520 400 650 320 800 390 930 495 1060 478 1200 570 1300 660V780H-100Z"/></g>
-<g class="zw-wave-layer"><path fill="url(#zw-wave-d)" d="M-100 760C65 705 110 605 215 585S365 455 535 465 670 390 805 460 930 555 1070 540 1190 650 1300 695V780H-100Z"/></g></svg></div><div class="zw-head"><div class="zw-brand"><span class="zw-brand-icon">${icon('spark',23)}</span><div><h1>Zen</h1><p class="zw-sub">Your local study assistant${preferredModels.length?' · Recommended: '+h(preferredModels.map(m=>m.model_name).join(', ')):''}</p></div></div><button type="button" class="zw-new" id="zw-new">＋ New chat</button></div><div class="zw-thread" id="zw-thread" role="log" aria-label="Conversation" aria-live="polite">${zenWorkspaceThread(z)}</div><div class="zw-status" id="zw-status" role="status"></div><form class="zw-composer" id="zw-composer"><textarea id="zw-input" rows="1" maxlength="1200" aria-label="Ask Zen a question" placeholder="Ask Zen anything…">${h(z.draft)}</textarea><div class="zw-tools"><span class="zw-model"><label>Model <select id="zw-model" disabled aria-label="Installed Zen model"></select></label><button type="button" id="zw-refresh-models">Refresh models</button><span id="zw-model-status" role="status"></span></span><span class="zw-model" hidden>${icon('spark',14)} Local model · Local</span><span id="zw-count" class="zw-count"></span><button id="zw-send" class="zw-send" type="submit" title="Send message" aria-label="Send message"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button></div></form><p class="zw-foot">Enter to send · Shift + Enter for a new line · AI can make mistakes. Each question is processed independently.</p></section>`;
+<g class="zw-wave-layer"><path fill="url(#zw-wave-d)" d="M-100 760C65 705 110 605 215 585S365 455 535 465 670 390 805 460 930 555 1070 540 1190 650 1300 695V780H-100Z"/></g></svg></div><div class="zw-head"><div class="zw-brand"><span class="zw-brand-icon">${icon('spark',23)}</span><div><h1>Zen</h1><p class="zw-sub">Your local study assistant${preferredModels.length?' · Recommended: '+h(preferredModels.map(m=>m.model_name).join(', ')):''}</p></div></div><button type="button" class="zw-new" id="zw-new">＋ New chat</button></div>${zenSetupPanel()}<div class="zw-thread" id="zw-thread" role="log" aria-label="Conversation" aria-live="polite">${zenWorkspaceThread(z)}</div><div class="zw-status" id="zw-status" role="status"></div><form class="zw-composer" id="zw-composer"><textarea id="zw-input" rows="1" maxlength="1200" aria-label="Ask Zen a question" placeholder="Ask Zen anything…">${h(z.draft)}</textarea><div class="zw-tools"><span class="zw-model"><label>Model <select id="zw-model" disabled aria-label="Installed Zen model"></select></label><button type="button" id="zw-refresh-models">Refresh models</button><span id="zw-model-status" role="status"></span></span><span class="zw-model" hidden>${icon('spark',14)} Local model · Local</span><span id="zw-count" class="zw-count"></span><button id="zw-send" class="zw-send" type="submit" title="Send message" aria-label="Send message"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button></div></form><p class="zw-foot">Enter to send · Shift + Enter for a new line · AI can make mistakes. Each question is processed independently.</p></section>`;
+}
+
+function zenSetupPanel(){
+  return '<details class="zw-setup" id="zw-setup"><summary>Zen setup and diagnostics</summary>'+
+    '<p id="zw-setup-hardware">Checking this Windows device…</p>'+
+    '<p id="zw-setup-checks"></p><progress id="zw-setup-progress" hidden></progress>'+
+    '<p id="zw-setup-message" role="status"></p>'+
+    '<label id="zw-setup-consent-label"><input type="checkbox" id="zw-setup-consent"> <span></span></label>'+
+    '<div class="zw-setup-actions"><button type="button" id="zw-setup-next" disabled>Set up Zen</button>'+
+    '<button type="button" id="zw-setup-cancel" hidden>Cancel download</button>'+
+    '<button type="button" id="zw-setup-refresh">Refresh checks</button></div></details>';
+}
+function mountZenSetup(){
+  const panel=main.querySelector('#zw-setup');
+  if(!panel)return;
+  const find=id=>panel.querySelector('#zw-setup-'+id);
+  const hardware=find('hardware'), checks=find('checks'), message=find('message'), progress=find('progress');
+  const consent=find('consent'), label=find('consent-label'), next=find('next'), cancel=find('cancel');
+  let action='', working=false, inFlight=false, timer=null, opened=false, stage='';
+  const gib=value=>value?(value/1073741824).toFixed(1)+' GB':'unavailable';
+  const mb=value=>(value/1000000).toFixed(0)+' MB';
+  async function call(body){
+    const headers={'X-QuizRank-Token':currentZenToken()};
+    const options={headers,cache:'no-store'};
+    if(body){options.method='POST';options.body=JSON.stringify(body);headers['Content-Type']='application/json';}
+    const res=await fetch('/api/zen/setup',options);
+    const data=await res.json();
+    if(!res.ok)throw Error(data.error||'Could not check Zen setup.');
+    return data;
+  }
+  function paint(data){
+    if(!panel.isConnected)return;
+    const job=data.job;
+    if(stage!==job.stage){
+      consent.checked=false;
+      if(job.stage==='ready')loadZenStatus();
+      stage=job.stage;
+    }
+    if(!opened){panel.open=!data.running||!data.recommended_ready;opened=true;}
+    action=data.installed?'model':job.stage==='downloaded'?'install':'download';
+    hardware.textContent='Windows x64'+(data.windows_build?' build '+data.windows_build:'')+' · RAM '+gib(data.ram_free)+' available of '+gib(data.ram_total)+
+      ' · '+gib(data.disk_free)+' free on the user drive';
+    checks.textContent=(data.installed?'Ollama detected':'Ollama needed')+' · '+
+      (data.running?'Local server running':'Local server stopped')+' · '+(data.models?.length||0)+' installed model(s) · '+
+      (data.recommended_ready?'Recommended model verified':'Recommended model not verified');
+    progress.hidden=!job.total||!job.busy;
+    if(job.total){progress.max=job.total;progress.value=job.done;}
+    message.textContent=(job.message||'Use the recommended model to set up this device.')+
+      (job.busy&&job.total?' '+Math.floor(100*job.done/job.total)+'% ('+mb(job.done)+' / '+mb(job.total)+')':'');
+    let buttonText='Download Qwen3 and test';
+    let explanation='Allow an Ollama model download of about '+mb(data.model_bytes)+' and a local inference test. Allow at least 1 GB of free storage.';
+    if(action==='download'){
+      buttonText=data.bundled_installer?'Verify bundled Ollama':'Download Ollama v'+data.installer_version;
+      explanation=data.bundled_installer?'Check the bundled installer against the official SHA-256. Windows installation needs separate consent.':'Download '+gib(data.installer_bytes)+' from official GitHub Releases. Allow about 7 GB free for download, installation and the model.';
+    }else if(action==='install'){
+      buttonText='Open verified Windows installer';
+      explanation='Open the official Ollama installer. Review and complete the installation in its own window.';
+    }else if(data.recommended_ready){
+      buttonText='Test local inference';
+      explanation='Run one local test using the installed Qwen3 model. No model download is needed.';
+    }
+    if(job.stage==='error'||job.stage==='cancelled')buttonText='Retry: '+buttonText;
+    label.querySelector('span').textContent=explanation+' Recommended: at least 4 GB total RAM.';
+    label.hidden=job.busy;
+    next.hidden=job.busy;next.disabled=!consent.checked||inFlight;next.textContent=buttonText;
+    cancel.hidden=!job.busy||!job.cancellable;
+    cancel.textContent=job.stage==='inference'?'Cancel test':'Cancel setup';
+    working=job.busy;
+  }
+  async function refresh(){
+    if(!panel.isConnected)return;
+    clearTimeout(timer);
+    try{paint(await call());}
+    catch(error){message.textContent=error.message;next.disabled=true;}
+    if(panel.isConnected&&working)timer=setTimeout(refresh,1000);
+  }
+  consent.addEventListener('change',()=>{next.disabled=!consent.checked||inFlight;});
+  next.addEventListener('click',async()=>{
+    if(inFlight||!consent.checked)return;
+    inFlight=true;next.disabled=true;
+    message.textContent='Starting the approved step…';
+    try{await call({action,consent:true});}
+    catch(error){message.textContent=error.message;next.disabled=!consent.checked;return;}
+    finally{inFlight=false;}
+    await refresh();
+  });
+  cancel.addEventListener('click',async()=>{try{await call({action:'cancel'});await refresh();}catch(error){message.textContent=error.message;}});
+  find('refresh').addEventListener('click',refresh);
+  if(zenWorkspaceAvailable())refresh();
+  else message.textContent='Open the Windows QuizRank launcher to set up Zen.';
 }
 const zenModelPreference='quizrank.zen.local-model';
 let zenLocalSelection='';
@@ -3666,6 +3762,7 @@ function mountZenWorkspace(){
  const model=main.querySelector('#zw-model');
  model.addEventListener('change',()=>{zenLocalSelection=model.value;try{localStorage.setItem(zenModelPreference,model.value);}catch{}});
  main.querySelector('#zw-refresh-models').addEventListener('click',loadZenStatus);
+ mountZenSetup();
  loadZenStatus();
  const z=zenWorkspaceState(),field=form.querySelector('#zw-input'),send=form.querySelector('#zw-send'),thread=main.querySelector('#zw-thread'),status=main.querySelector('#zw-status');
  const refresh=()=>{if(!form.isConnected)return;field.style.height='auto';field.style.height=Math.min(160,Math.max(46,field.scrollHeight))+'px';form.querySelector('#zw-count').textContent=field.value.length+' / 1200';send.disabled=z.busy||!field.value.trim();send.setAttribute('aria-busy',String(z.busy));status.dataset.kind=z.busy?'busy':z.kind;status.textContent=z.busy?'Zen is thinking locally…':z.status||(zenWorkspaceAvailable()?'Local launcher connected · model availability checked on send':'Open Start-QuizRank.cmd to use the local model.');};

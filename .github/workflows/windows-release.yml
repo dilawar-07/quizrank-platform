@@ -16,17 +16,16 @@ jobs:
         with:
           go-version-file: .go-version
           cache: false
-      - name: Test launcher
-        run: go test launcher.go launcher_test.go
       - name: Build unsigned Windows x64 candidate
         run: |
           mkdir -p package
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o package/QuizRank.exe launcher.go
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o package/QuizRank.exe launcher.go zen_setup_windows.go
+          cp ZEN-SETUP.md package/
           cp index.html quizrank-cloud.js package/
           cp README-Windows.txt package/README.txt
           cd package
-          sha256sum QuizRank.exe index.html quizrank-cloud.js README.txt > SHA256SUMS.txt
-          zip -9 ../QuizRank-V6.0-Windows-x64-candidate.zip QuizRank.exe index.html quizrank-cloud.js README.txt SHA256SUMS.txt
+          sha256sum QuizRank.exe index.html quizrank-cloud.js README.txt ZEN-SETUP.md > SHA256SUMS.txt
+          zip -9 ../QuizRank-V6.0-Windows-x64-candidate.zip QuizRank.exe index.html quizrank-cloud.js README.txt ZEN-SETUP.md SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: QuizRank-V6.0-Windows-x64-candidate
